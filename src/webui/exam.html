@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Scholarveil — Exam</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root { --accent:#38bdf8; --bg:#0a0e14; --panel:#12161f; --border:#262c3a; --text:#d5dae3; --muted:#7f8aa3;
+          --red:#f85149; --green:#3fb950; --amber:#e3b341; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:18px 24px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:16px; color:#fff; }
+  header .who { color:var(--muted); font-size:13px; }
+  header button { background:transparent; border:1px solid var(--border); color:var(--text); border-radius:7px; padding:7px 14px; cursor:pointer; font-size:12px; }
+  main { max-width:980px; margin:0 auto; padding:24px; display:grid; grid-template-columns:1fr 300px; gap:20px; }
+  @media (max-width:760px) { main { grid-template-columns:1fr; } }
+  .video-wrap { position:relative; background:#000; border-radius:14px; overflow:hidden; border:1px solid var(--border); aspect-ratio:4/3; }
+  video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); display:block; }
+  .placeholder { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+                 gap:14px; color:var(--muted); text-align:center; padding:30px; }
+  .placeholder button, .panel button { padding:11px 20px; font-size:13px; font-weight:700; border-radius:9px; border:none;
+                  background:var(--accent); color:#04121c; cursor:pointer; }
+  .panel button.full { width:100%; margin-top:8px; }
+  .panel button:disabled { opacity:.4; cursor:not-allowed; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:14px; }
+  .panel h2 { margin:0 0 12px; font-size:11px; color:#fff; text-transform:uppercase; letter-spacing:.06em; }
+  .row { display:flex; justify-content:space-between; font-size:13px; padding:6px 0; border-bottom:1px solid var(--border); }
+  .row:last-child { border-bottom:none; }
+  .row .lbl { color:var(--muted); } .row .val { font-family:ui-monospace,monospace; color:#fff; font-weight:600; }
+  .chip { display:inline-block; font-size:11px; padding:4px 10px; border-radius:16px; border:1px solid var(--border);
+          background:#0d1119; color:var(--muted); margin:3px 4px 0 0; font-weight:600; }
+  .chip.bad { color:var(--red); border-color:rgba(248,81,73,.4); }
+  .chip.warn { color:var(--amber); border-color:rgba(227,179,65,.4); }
+  .chip.ok { color:var(--green); border-color:rgba(63,185,80,.4); }
+  .note { font-size:11px; color:var(--muted); margin-top:10px; }
+  select.field { width:100%; padding:9px 11px; border-radius:7px; border:1px solid var(--border);
+         background:#0d1119; color:var(--text); font-size:13px; }
+  .qcard { background:var(--panel); border:1px solid var(--border); border-radius:11px; padding:16px; margin-bottom:12px; }
+  .qcard .qtext { font-size:14px; color:#fff; margin-bottom:10px; }
+  .qcard label { display:flex; gap:9px; align-items:center; font-size:13px; padding:6px 0; cursor:pointer; }
+  .qcard textarea { width:100%; min-height:70px; padding:9px 11px; border-radius:7px; border:1px solid var(--border);
+         background:#0d1119; color:var(--text); font-size:13px; font-family:inherit; resize:vertical; }
+  .timer { font-family:ui-monospace,monospace; font-size:20px; font-weight:700; color:#fff; }
+  .timer.low { color:var(--red); }
+  #examArea { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Exam session</h1>
+  <div style="display:flex;gap:14px;align-items:center;">
+    <span class="who" id="who"></span>
+    <button onclick="logout()">Sign out</button>
+  </div>
+</header>
+
+<main>
+  <div>
+    <div class="video-wrap">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="placeholder" id="placeholder">
+        <div>The exam requires webcam monitoring. Frames are analyzed by the server's vision pipeline.</div>
+        <button onclick="startCamera()">Enable camera</button>
+      </div>
+    </div>
+    <div id="chips" style="margin-top:12px;"></div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <h2>Step 1 — Identity</h2>
+      <button class="full" id="regBtn" onclick="registerFace()" disabled>Register my face</button>
+      <div class="note" id="regStatus">Enable the camera first.</div>
+    </div>
+    <div class="panel">
+      <h2>Step 2 — Monitoring</h2>
+      <button class="full" id="monBtn" onclick="toggleMonitoring()" disabled>Start monitoring</button>
+      <div class="row"><span class="lbl">Frames analyzed</span><span class="val" id="m-frames">0</span></div>
+      <div class="row"><span class="lbl">Identity match</span><span class="val" id="m-identity">—</span></div>
+      <div class="row"><span class="lbl">Pose deviation</span><span class="val" id="m-pose">—</span></div>
+      <div class="row"><span class="lbl">Gaze ratio</span><span class="val" id="m-gaze">—</span></div>
+      <div class="row"><span class="lbl">Server latency</span><span class="val" id="m-latency">—</span></div>
+    </div>
+    <div class="panel">
+      <h2>Step 3 — Take the exam</h2>
+      <select class="field" id="examSelect" disabled><option>Start monitoring first…</option></select>
+      <button class="full" id="startExamBtn" onclick="startExam()" disabled>Start exam</button>
+      <div class="note">The exam unlocks only while webcam monitoring is active.</div>
+    </div>
+  </div>
+</main>
+
+<main id="examArea" style="grid-template-columns:1fr 300px;">
+  <div>
+    <div class="panel" style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div style="font-size:15px;color:#fff;font-weight:700;" id="examTitle"></div>
+        <div class="note" style="margin:2px 0 0;">Answers save automatically.</div>
+      </div>
+      <div class="timer" id="timer">--:--</div>
+    </div>
+    <div id="paper"></div>
+    <button class="full" style="padding:13px;font-size:14px;font-weight:700;border:none;border-radius:9px;background:var(--accent);color:#04121c;cursor:pointer;width:100%;" onclick="submitExam()">Submit exam</button>
+    <div class="note" id="submitMsg"></div>
+  </div>
+  <div>
+    <div class="panel">
+      <h2>Monitoring active</h2>
+      <div class="row"><span class="lbl">Frames</span><span class="val" id="m2-frames">0</span></div>
+      <div id="chips2"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const _store = sessionStorage.getItem('token') ? sessionStorage : localStorage;
+const token = _store.getItem('token');
+const role = _store.getItem('role');
+const userId = _store.getItem('userId');
+if (!token || role !== 'student') location.href = '/';
+document.getElementById('who').textContent = `${userId} (student)`;
+
+let stream = null, monitoring = false, timer = null, frames = 0;
+
+function logout() { sessionStorage.clear(); localStorage.removeItem('token'); localStorage.removeItem('role'); localStorage.removeItem('userId'); location.href = '/'; }
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    const video = document.getElementById('video');
+    video.srcObject = stream;
+    await new Promise(r => video.onloadedmetadata = r);
+    video.play();
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('regBtn').disabled = false;
+    document.getElementById('regStatus').textContent = 'Camera ready — register your face.';
+  } catch (err) {
+    document.getElementById('placeholder').firstElementChild.textContent = 'Camera failed: ' + err.message;
+  }
+}
+
+function captureBlob() {
+  const video = document.getElementById('video');
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext('2d').drawImage(video, 0, 0);
+  return new Promise(resolve => c.toBlob(resolve, 'image/jpeg', 0.85));
+}
+
+async function postFrame(endpoint) {
+  const blob = await captureBlob();
+  const form = new FormData();
+  form.append('image', blob, 'frame.jpg');
+  const r = await fetch(`/sessions/${encodeURIComponent(userId)}/${endpoint}`, {
+    method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: form });
+  if (r.status === 401) { logout(); return null; }
+  return { status: r.status, data: await r.json() };
+}
+
+async function registerFace() {
+  const el = document.getElementById('regStatus');
+  el.textContent = 'Registering…';
+  const res = await postFrame('register');
+  if (!res) return;
+  if (res.status === 200) {
+    el.textContent = 'Reference face registered ✓';
+    document.getElementById('monBtn').disabled = false;
+  } else {
+    el.textContent = res.data.error || 'Registration failed — face the camera directly.';
+  }
+}
+
+function toggleMonitoring() {
+  monitoring = !monitoring;
+  const btn = document.getElementById('monBtn');
+  btn.textContent = monitoring ? 'Pause monitoring' : 'Start monitoring';
+  if (monitoring) { tick(); timer = setInterval(tick, 2000); loadExams(); }
+  else clearInterval(timer);
+  // Exam gating: selector and start button only active while monitoring.
+  document.getElementById('examSelect').disabled = !monitoring;
+  document.getElementById('startExamBtn').disabled = !monitoring;
+}
+
+async function loadExams() {
+  const r = await fetch('/exams', { headers: { 'Authorization': 'Bearer ' + token } });
+  if (!r.ok) return;
+  const { exams } = await r.json();
+  const sel = document.getElementById('examSelect');
+  const candidates = exams.filter(e => e.attempt_status !== 'submitted' && e.window_state !== 'closed');
+  sel.innerHTML = candidates.length
+    ? candidates.map(e => {
+        let label = `${e.title} (${e.duration_minutes} min)`;
+        if (e.attempt_status === 'in_progress') label += ' — resume';
+        if (e.window_state === 'upcoming') {
+          const opens = new Date(e.opens_at * 1000).toLocaleString();
+          return `<option value="" disabled>${label} — opens ${opens}</option>`;
+        }
+        if (e.closes_at) label += ` — closes ${new Date(e.closes_at * 1000).toLocaleTimeString()}`;
+        return `<option value="${e.exam_id}">${label}</option>`;
+      }).join('')
+    : '<option value="">No open exams available</option>';
+}
+
+const CHIP_STYLES = {
+  no_face_detected: 'bad', multiple_faces_detected: 'bad', identity_mismatch: 'bad',
+  head_pose_deviation: 'warn', gaze_off_screen: 'warn', landmarks_not_detected: 'warn',
+  liveness_check_failed: 'bad', camera_covered: 'bad', camera_blurred: 'warn',
+};
+
+async function tick() {
+  const res = await postFrame('analyze');
+  if (!res || res.status !== 200) return;
+  const d = res.data;
+  frames++;
+  document.getElementById('m-frames').textContent = frames;
+  document.getElementById('m2-frames').textContent = frames;
+  document.getElementById('m-identity').textContent = d.identity_match == null ? '—' : d.identity_match.toFixed(3);
+  document.getElementById('m-pose').textContent = d.head_pose_deviation_deg == null ? '—' : d.head_pose_deviation_deg.toFixed(1) + '°';
+  document.getElementById('m-gaze').textContent = d.gaze_ratio == null ? '—' : d.gaze_ratio.toFixed(2);
+  document.getElementById('m-latency').textContent = d.latency_ms + 'ms';
+
+  const chips = [];
+  if (!d.anomalies.length) chips.push('<span class="chip ok">⬤ all clear</span>');
+  for (const a of d.anomalies) {
+    const confirmed = d.confirmed_anomalies.includes(a);
+    chips.push(`<span class="chip ${CHIP_STYLES[a] || ''}">${confirmed ? '⬤ CONFIRMED ' : '◯ '}${a.replaceAll('_',' ')}</span>`);
+  }
+  document.getElementById('chips').innerHTML = chips.join('');
+  document.getElementById('chips2').innerHTML = chips.join('');
+}
+
+// ---- Browser integrity signals ----
+// Reported only while an exam attempt is active: discrete events like
+// switching tabs are integrity facts the proctor should see.
+function reportEvent(eventType) {
+  if (!currentExam) return;
+  fetch(`/sessions/${encodeURIComponent(userId)}/event`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+    body: JSON.stringify({ event_type: eventType }) });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) reportEvent('tab_switch');
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) reportEvent('fullscreen_exit');
+});
+document.addEventListener('copy', () => reportEvent('copy_paste'));
+document.addEventListener('paste', () => reportEvent('copy_paste'));
+
+// ---- Live test ----
+let currentExam = null, deadline = null, countdownTimer = null;
+
+async function startExam() {
+  const examId = document.getElementById('examSelect').value;
+  if (!examId) return;
+  const r = await fetch(`/exams/${examId}/start`, { method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token } });
+  const data = await r.json();
+  if (!r.ok) { alert(data.error || 'Could not start exam'); return; }
+  currentExam = data;
+  deadline = data.deadline * 1000;
+  document.querySelector('main').style.display = 'none';
+  document.getElementById('examArea').style.display = 'grid';
+  // Enter fullscreen so fullscreen-exit becomes a meaningful integrity signal.
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  document.getElementById('examTitle').textContent = data.title;
+  renderPaper(data.questions);
+  updateCountdown();
+  countdownTimer = setInterval(updateCountdown, 1000);
+}
+
+function renderPaper(questions) {
+  document.getElementById('paper').innerHTML = questions.map((q, i) => {
+    const body = q.qtype === 'mcq'
+      ? q.choices.map((c, j) =>
+          `<label><input type="radio" name="q${q.question_id}" value="${j}"
+             onchange="saveAnswer(${q.question_id}, '${j}')"> ${c}</label>`).join('')
+      : `<textarea placeholder="Your answer…" onblur="saveAnswer(${q.question_id}, this.value)"></textarea>`;
+    return `<div class="qcard"><div class="qtext">Q${i + 1}. ${q.text}</div>${body}</div>`;
+  }).join('');
+}
+
+async function saveAnswer(questionId, answer) {
+  await fetch(`/exams/${currentExam.exam_id}/answer`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+    body: JSON.stringify({ question_id: questionId, answer: String(answer) }) });
+}
+
+function updateCountdown() {
+  const left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
+  const el = document.getElementById('timer');
+  el.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+  el.className = 'timer' + (left < 120 ? ' low' : '');
+  if (left === 0) { clearInterval(countdownTimer); submitExam(true); }
+}
+
+async function submitExam(auto = false) {
+  if (!auto && !confirm('Submit your exam? You cannot change answers afterwards.')) return;
+  clearInterval(countdownTimer);
+  const r = await fetch(`/exams/${currentExam.exam_id}/submit`, { method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token } });
+  const data = await r.json();
+  const msg = document.getElementById('submitMsg');
+  if (r.ok) {
+    document.getElementById('paper').style.pointerEvents = 'none';
+    document.getElementById('paper').style.opacity = '0.55';
+    msg.textContent = auto ? 'Time up — exam auto-submitted ✓ Your teacher will review the results.'
+                           : 'Submitted ✓ Your teacher will review the results.';
+  } else {
+    msg.textContent = data.error || 'Submission failed';
+  }
+}
+</script>
+</body>
+</html>

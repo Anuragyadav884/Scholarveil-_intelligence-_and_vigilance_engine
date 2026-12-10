@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Runtime data (SQLite session store + WAL files)
+src/sessions.db
+src/sessions.db-wal
+src/sessions.db-shm
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Local test fixtures (real face photos are intentionally not committed)
+tests/fixtures/face.jpg

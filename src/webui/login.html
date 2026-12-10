@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Scholarveil — Welcome</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet">
+<style>
+  :root { --accent:#38bdf8; --bg:#0a0e14; --panel:#12161f; --border:#262c3a; --text:#d5dae3;
+          --muted:#7f8aa3; --red:#f85149; --green:#3fb950; --amber:#e3b341; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text);
+         min-height:100vh; display:flex; align-items:center; justify-content:center; }
+  .hero { text-align:center; max-width:440px; padding:24px; }
+  .hero h1 { font-family:'Pacifico', cursive; font-size:42px; font-weight:400;
+             color:#fff; margin:0 0 10px; letter-spacing:0.01em; }
+  .hero p { color:var(--muted); font-size:14px; margin:0 0 30px; line-height:1.6; }
+  .hero-btns { display:flex; gap:12px; justify-content:center; }
+  .btn { padding:13px 30px; border:none; border-radius:10px; background:var(--accent); color:#04121c;
+         font-size:15px; font-weight:700; cursor:pointer; }
+  .btn:hover { filter:brightness(1.1); }
+  .btn.ghost { background:transparent; border:1px solid var(--border); color:var(--text); }
+  .btn.ghost:hover { border-color:var(--accent); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+
+  /* Modals */
+  .overlay { position:fixed; inset:0; background:rgba(4,8,14,.72); display:none;
+             align-items:center; justify-content:center; z-index:10; padding:18px; }
+  .overlay.open { display:flex; }
+  .modal { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:28px;
+           width:400px; max-height:92vh; overflow-y:auto; position:relative; }
+  .modal h2 { margin:0 0 4px; font-size:19px; color:#fff; }
+  .modal .sub { color:var(--muted); font-size:12.5px; margin-bottom:18px; }
+  .close { position:absolute; top:14px; right:16px; background:none; border:none; color:var(--muted);
+           font-size:20px; cursor:pointer; padding:4px; }
+  .close:hover { color:#fff; }
+
+  label { display:block; font-size:12px; color:var(--muted); margin:13px 0 5px; }
+  label .req { color:var(--red); }
+  input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border);
+          background:#0d1119; color:var(--text); font-size:14px; }
+  input:focus { outline:none; border-color:var(--accent); }
+  input.invalid { border-color:var(--red); }
+  .ferr { font-size:11px; color:var(--red); min-height:14px; margin-top:3px; }
+  .hint { font-size:11px; color:var(--muted); margin-top:3px; }
+  .hint.ok { color:var(--green); }
+
+  .pw-wrap { position:relative; }
+  .pw-wrap input { padding-right:44px; }
+  .pw-toggle { position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none;
+               border:none; color:var(--muted); cursor:pointer; font-size:13px; padding:6px; }
+  .pw-toggle:hover { color:#fff; }
+
+  .strength { display:flex; gap:5px; margin-top:7px; }
+  .strength span { flex:1; height:4px; border-radius:2px; background:var(--border); transition:background .2s; }
+  .strength.s1 span:nth-child(1) { background:var(--red); }
+  .strength.s2 span:nth-child(-n+2) { background:var(--amber); }
+  .strength.s3 span { background:var(--green); }
+
+  .seg { display:flex; border:1px solid var(--border); border-radius:9px; overflow:hidden; margin:4px 0 2px; }
+  .seg button { flex:1; padding:10px; background:transparent; border:none; color:var(--muted);
+                font-size:13.5px; font-weight:700; cursor:pointer; }
+  .seg button.active { background:rgba(56,189,248,.12); color:var(--accent); }
+
+  .row2 { display:flex; gap:10px; } .row2 > div { flex:1; }
+  .remember { display:flex; gap:8px; align-items:center; margin-top:14px; font-size:13px; color:var(--muted); cursor:pointer; }
+  .remember input { width:auto; }
+
+  .submit { width:100%; margin-top:18px; padding:12px; border:none; border-radius:9px; background:var(--accent);
+            color:#04121c; font-size:14.5px; font-weight:700; cursor:pointer; }
+  .submit:disabled { opacity:.5; cursor:not-allowed; }
+  .msg { margin-top:12px; font-size:13px; min-height:18px; }
+  .msg.err { color:var(--red); } .msg.ok { color:var(--green); }
+  .switch { text-align:center; margin-top:14px; font-size:12.5px; color:var(--muted); }
+  .switch a { color:var(--accent); cursor:pointer; text-decoration:none; }
+  .note { font-size:11px; color:var(--muted); margin-top:14px; line-height:1.5; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>Scholarveil</h1>
+  <p>AI-monitored online examinations — identity verification, head-pose &amp; gaze
+     tracking, and integrity-aware grading for students and teachers.</p>
+  <div class="hero-btns">
+    <button class="btn" onclick="openModal('loginModal')">Sign in</button>
+    <button class="btn ghost" onclick="openModal('registerModal')">Create account</button>
+  </div>
+</div>
+
+<!-- ============ LOGIN MODAL ============ -->
+<div class="overlay" id="loginModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <button class="close" onclick="closeModal('loginModal')" aria-label="Close">✕</button>
+    <h2 id="loginTitle">Sign in</h2>
+    <div class="sub">Use your user ID or registered phone number</div>
+
+    <label for="li-id">User ID or phone <span class="req">*</span></label>
+    <input id="li-id" autocomplete="username" placeholder="e.g. alice.cse or 9876543210">
+    <div class="ferr" id="li-id-err"></div>
+
+    <label for="li-pw">Password <span class="req">*</span></label>
+    <div class="pw-wrap">
+      <input id="li-pw" type="password" autocomplete="current-password" placeholder="Your password">
+      <button type="button" class="pw-toggle" onclick="togglePw('li-pw', this)">show</button>
+    </div>
+    <div class="ferr" id="li-pw-err"></div>
+
+    <label class="remember"><input type="checkbox" id="li-remember"> Keep me signed in on this device</label>
+
+    <button class="submit" id="li-submit" onclick="doLogin()">Sign in</button>
+    <div class="msg" id="li-msg"></div>
+    <div class="switch">New here? <a onclick="switchModal('loginModal','registerModal')">Create an account</a></div>
+    <div class="note">Forgot your password? There is no self-service reset — contact your proctor/administrator.</div>
+  </div>
+</div>
+
+<!-- ============ REGISTER MODAL ============ -->
+<div class="overlay" id="registerModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="regTitle">
+    <button class="close" onclick="closeModal('registerModal')" aria-label="Close">✕</button>
+    <h2 id="regTitle">Create account</h2>
+    <div class="sub">Choose your role — fields marked <span class="req">*</span> are required</div>
+
+    <div class="seg" id="roleSeg">
+      <button class="active" data-role="student" onclick="setRole('student')">🎓 Student</button>
+      <button data-role="teacher" onclick="setRole('teacher')">📋 Teacher</button>
+    </div>
+
+    <label for="rg-id" id="rg-id-label">User ID <span class="req">*</span></label>
+    <input id="rg-id" autocomplete="username" placeholder="e.g. alice.cse">
+    <div class="ferr" id="rg-id-err"></div>
+
+    <div class="row2">
+      <div>
+        <label for="rg-phone">Phone no. <span class="req">*</span></label>
+        <input id="rg-phone" inputmode="numeric" autocomplete="tel" placeholder="9876543210">
+        <div class="ferr" id="rg-phone-err"></div>
+      </div>
+      <div>
+        <label for="rg-email">Email <span class="req">*</span></label>
+        <input id="rg-email" type="email" autocomplete="email" placeholder="alice@college.edu">
+        <div class="ferr" id="rg-email-err"></div>
+      </div>
+    </div>
+
+    <div id="rg-student-only">
+      <label for="rg-roll">Student roll no. <span class="req">*</span></label>
+      <input id="rg-roll" placeholder="e.g. CSE21B045">
+      <div class="ferr" id="rg-roll-err"></div>
+    </div>
+
+    <div class="row2">
+      <div>
+        <label for="rg-dept">Department <span class="req">*</span></label>
+        <input id="rg-dept" placeholder="e.g. CSE">
+        <div class="ferr" id="rg-dept-err"></div>
+      </div>
+      <div id="rg-section-wrap">
+        <label for="rg-section">Section <span class="req">*</span></label>
+        <input id="rg-section" placeholder="e.g. A">
+        <div class="ferr" id="rg-section-err"></div>
+      </div>
+    </div>
+
+    <label for="rg-pw">Password <span class="req">*</span></label>
+    <div class="pw-wrap">
+      <input id="rg-pw" type="password" autocomplete="new-password" placeholder="min 8 characters" oninput="pwFeedback()">
+      <button type="button" class="pw-toggle" onclick="togglePw('rg-pw', this)">show</button>
+    </div>
+    <div class="strength" id="rg-strength"><span></span><span></span><span></span></div>
+    <div class="hint" id="rg-pw-hint">At least 8 characters</div>
+
+    <label for="rg-pw2">Confirm password <span class="req">*</span></label>
+    <div class="pw-wrap">
+      <input id="rg-pw2" type="password" autocomplete="new-password" placeholder="Repeat password" onblur="checkPwMatch()">
+      <button type="button" class="pw-toggle" onclick="togglePw('rg-pw2', this)">show</button>
+    </div>
+    <div class="ferr" id="rg-pw2-err"></div>
+
+    <button class="submit" id="rg-submit" onclick="doRegister()">Create account</button>
+    <div class="msg" id="rg-msg"></div>
+    <div class="switch">Already have an account? <a onclick="switchModal('registerModal','loginModal')">Sign in</a></div>
+    <div class="note">Phone and email are used for login and contact only — no verification
+      messages are sent. Details are fixed after registration; contact your administrator for corrections.</div>
+  </div>
+</div>
+
+<script>
+// ---------- modal plumbing ----------
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+  const first = document.querySelector(`#${id} input`);
+  setTimeout(() => first && first.focus(), 60);
+}
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function switchModal(from, to) { closeModal(from); openModal(to); }
+document.querySelectorAll('.overlay').forEach(ov => {
+  ov.addEventListener('mousedown', e => { if (e.target === ov) ov.classList.remove('open'); });
+  ov.addEventListener('keydown', e => {
+    if (e.key === 'Escape') ov.classList.remove('open');
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      (ov.id === 'loginModal' ? doLogin : doRegister)();
+    }
+  });
+});
+
+function togglePw(id, btn) {
+  const inp = document.getElementById(id);
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+  btn.textContent = inp.type === 'password' ? 'show' : 'hide';
+}
+
+function ferr(id, text) {
+  const el = document.getElementById(id + '-err');
+  if (el) el.textContent = text || '';
+  document.getElementById(id).classList.toggle('invalid', !!text);
+}
+function setMsg(id, text, ok) {
+  const el = document.getElementById(id);
+  el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err');
+}
+
+// ---------- login ----------
+async function doLogin() {
+  const identifier = document.getElementById('li-id').value.trim();
+  const password = document.getElementById('li-pw').value;
+  ferr('li-id', identifier ? '' : 'Required'); ferr('li-pw', password ? '' : 'Required');
+  if (!identifier || !password) return;
+  const btn = document.getElementById('li-submit');
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    const r = await fetch('/auth/login', { method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ identifier, password }) });
+    const data = await r.json();
+    if (!r.ok) return setMsg('li-msg', data.error || 'Login failed');
+    const storage = document.getElementById('li-remember').checked ? localStorage : sessionStorage;
+    storage.setItem('token', data.access_token);
+    storage.setItem('role', data.role);
+    storage.setItem('userId', data.user_id);
+    location.href = data.role === 'student' ? '/exam' : '/dashboard';
+  } finally { btn.disabled = false; btn.textContent = 'Sign in'; }
+}
+
+// ---------- register ----------
+let regRole = 'student';
+function setRole(role) {
+  regRole = role;
+  document.querySelectorAll('#roleSeg button').forEach(b =>
+    b.classList.toggle('active', b.dataset.role === role));
+  document.getElementById('rg-student-only').style.display = role === 'student' ? 'block' : 'none';
+  document.getElementById('rg-section-wrap').style.display = role === 'student' ? 'block' : 'none';
+  document.getElementById('rg-id-label').innerHTML =
+    (role === 'teacher' ? 'Teacher user ID' : 'User ID') + ' <span class="req">*</span>';
+}
+
+function pwFeedback() {
+  const pw = document.getElementById('rg-pw').value;
+  const bar = document.getElementById('rg-strength');
+  const hint = document.getElementById('rg-pw-hint');
+  let tier = 0;
+  if (pw.length >= 8) tier = 1;
+  if (pw.length >= 10 && /[0-9]/.test(pw) && /[a-zA-Z]/.test(pw)) tier = 2;
+  if (pw.length >= 12 && /[0-9]/.test(pw) && /[a-z]/.test(pw) && /[A-Z]/.test(pw)) tier = 3;
+  bar.className = 'strength' + (tier ? ' s' + tier : '');
+  hint.textContent = pw.length >= 8 ? '✓ Length OK' + (tier >= 2 ? ' — good password' : '') : 'At least 8 characters';
+  hint.className = 'hint' + (pw.length >= 8 ? ' ok' : '');
+}
+function checkPwMatch() {
+  const a = document.getElementById('rg-pw').value, b = document.getElementById('rg-pw2').value;
+  ferr('rg-pw2', b && a !== b ? 'Passwords do not match' : '');
+}
+
+async function doRegister() {
+  const v = id => document.getElementById(id).value.trim();
+  const phone = v('rg-phone').replace(/[\s\-()]/g, '');
+  const body = {
+    user_id: v('rg-id'), role: regRole, phone,
+    email: v('rg-email'),
+    department: v('rg-dept'),
+    password: document.getElementById('rg-pw').value,
+  };
+  let bad = false;
+  const need = (id, cond, msg) => { ferr(id, cond ? '' : msg); if (!cond) bad = true; };
+  need('rg-id', !!body.user_id, 'Required');
+  need('rg-phone', /^\+?\d{7,15}$/.test(phone), 'Enter 7–15 digits');
+  need('rg-email', /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email), 'Enter a valid email');
+  need('rg-dept', !!body.department, 'Required');
+  need('rg-pw2', document.getElementById('rg-pw2').value === body.password, 'Passwords do not match');
+  if (body.password.length < 8) { setMsg('rg-msg', 'Password must be at least 8 characters'); bad = true; }
+  if (regRole === 'student') {
+    body.roll_no = v('rg-roll');
+    body.section = v('rg-section');
+    need('rg-roll', !!body.roll_no, 'Required');
+    need('rg-section', !!body.section, 'Required');
+  }
+  if (bad) return;
+
+  const btn = document.getElementById('rg-submit');
+  btn.disabled = true; btn.textContent = 'Creating…';
+  try {
+    const r = await fetch('/auth/register', { method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const data = await r.json();
+    if (!r.ok) return setMsg('rg-msg', data.error || 'Registration failed');
+    // auto-switch to login with the id prefilled
+    switchModal('registerModal', 'loginModal');
+    document.getElementById('li-id').value = body.user_id;
+    setMsg('li-msg', `Account created (${data.role}) — sign in to continue`, true);
+    document.getElementById('li-pw').focus();
+  } finally { btn.disabled = false; btn.textContent = 'Create account'; }
+}
+setRole('student');
+</script>
+</body>
+</html>
