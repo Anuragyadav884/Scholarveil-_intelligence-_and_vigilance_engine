@@ -167,6 +167,12 @@ let selected = null;
 
 function logout() { sessionStorage.clear(); localStorage.removeItem('token'); localStorage.removeItem('role'); localStorage.removeItem('userId'); location.href = '/'; }
 
+// Escape user-controlled values before innerHTML interpolation (XSS defense).
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 async function api(path) {
   const r = await fetch(path, { headers: { 'Authorization': 'Bearer ' + token } });
   if (r.status === 401) { logout(); return null; }
@@ -182,7 +188,7 @@ async function refresh() {
   for (const s of data.sessions) {
     const tr = document.createElement('tr');
     tr.className = 'session' + (s.session_id === selected ? ' selected' : '');
-    tr.innerHTML = `<td>${s.session_id}</td><td class="num">${s.frames_analyzed}</td>` +
+    tr.innerHTML = `<td>${esc(s.session_id)}</td><td class="num">${s.frames_analyzed}</td>` +
       `<td class="num ${s.confirmed_anomalies ? 'flag' : 'zero'}">${s.confirmed_anomalies}</td>`;
     tr.onclick = () => select(s.session_id);
     table.appendChild(tr);
@@ -233,9 +239,15 @@ const FEED_LABELS = {
 };
 let feedCount = 0;
 
-function startFeed() {
-  const es = new EventSource('/events?token=' + encodeURIComponent(token));
+async function startFeed() {
   const status = document.getElementById('feedStatus');
+  // Exchange the JWT for a short-lived single-use stream ticket so the
+  // long-lived token never appears in a URL/access log.
+  const tr = await fetch('/events/ticket', { method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token } });
+  if (!tr.ok) { status.textContent = 'feed unavailable'; return; }
+  const { ticket } = await tr.json();
+  const es = new EventSource('/events?ticket=' + encodeURIComponent(ticket));
   es.addEventListener('ready', () => { status.textContent = 'live'; });
   es.onmessage = (msg) => {
     const e = JSON.parse(msg.data);
@@ -245,12 +257,18 @@ function startFeed() {
     div.className = 'row';
     div.style.padding = '7px 16px';
     const t = new Date(e.ts * 1000).toLocaleTimeString();
-    div.innerHTML = `<span class="lbl"><span style="color:${color};">⚠</span> <b style="color:#fff;">${e.session_id}</b> — ${label}</span><span class="val">${t}</span>`;
+    div.innerHTML = `<span class="lbl"><span style="color:${color};">⚠</span> <b style="color:#fff;">${esc(e.session_id)}</b> — ${esc(label)}</span><span class="val">${t}</span>`;
     const feed = document.getElementById('liveFeed');
     feed.prepend(div);
     if (++feedCount > 50) feed.lastElementChild.remove();
   };
-  es.onerror = () => { status.textContent = 'reconnecting…'; };
+  es.onerror = () => {
+    // Tickets are single-use, so the built-in EventSource reconnect would
+    // be rejected -- close and restart with a fresh ticket instead.
+    status.textContent = 'reconnecting…';
+    es.close();
+    setTimeout(startFeed, 3000);
+  };
 }
 startFeed();
 
@@ -278,8 +296,8 @@ async function refreshExams() {
     const winPill = e.window_state === 'open' ? '<span class="pill ok">open</span>'
       : e.window_state === 'upcoming' ? '<span class="pill">upcoming</span>'
       : '<span class="pill bad">closed</span>';
-    tr.innerHTML = `<td>${e.title} <span class="muted" style="font-size:11px;">(${e.question_count}q)</span></td>` +
-      `<td class="muted" style="font-size:12px;">${target}</td><td>${winPill}</td>` +
+    tr.innerHTML = `<td>${esc(e.title)} <span class="muted" style="font-size:11px;">(${e.question_count}q)</span></td>` +
+      `<td class="muted" style="font-size:12px;">${esc(target)}</td><td>${winPill}</td>` +
       `<td><span class="pill ${e.is_published ? 'ok' : ''}">${e.is_published ? 'published' : 'draft'}</span></td>`;
     tr.onclick = () => openResults(e);
     table.appendChild(tr);
@@ -367,7 +385,7 @@ async function openResults(exam) {
   if (!exam.is_published) {
     // offer publish from here
     document.getElementById('resultsTitle').innerHTML =
-      `Results — ${exam.title} <button class="btn" style="float:right" onclick="publishExam(${exam.exam_id})">Publish</button>`;
+      `Results — ${esc(exam.title)} <button class="btn" style="float:right" onclick="publishExam(${Number(exam.exam_id)})">Publish</button>`;
   }
   const data = await api(`/exams/${exam.exam_id}/results`);
   if (!data) return;
@@ -382,8 +400,8 @@ async function openResults(exam) {
       : r.sufficient_monitoring ? '<span class="pill ok">monitored</span>'
       : '<span class="pill bad">insufficient</span>';
     const score = r.submitted_at ? `${r.score}/${r.max_score}` : '—';
-    tr.innerHTML = `<td>${r.student_id}</td>` +
-      `<td class="muted" style="font-size:12px;">${r.department || '—'}/${r.section || '—'}</td>` +
+    tr.innerHTML = `<td>${esc(r.student_id)}</td>` +
+      `<td class="muted" style="font-size:12px;">${esc(r.department || '—')}/${esc(r.section || '—')}</td>` +
       `<td class="num">${score}</td><td>${mon}</td>` +
       `<td class="num ${r.confirmed_anomalies_during_attempt ? 'flag' : 'zero'}">${r.confirmed_anomalies_during_attempt}</td>`;
     tr.onclick = () => showAnswers(r);
@@ -420,20 +438,22 @@ async function publishExam(examId) {
 function showAnswers(result) {
   const el = document.getElementById('answersDetail');
   el.style.display = 'block';
-  el.innerHTML = `<h3 style="font-size:13px;color:#fff;margin:0 0 8px;">${result.student_id}'s answers</h3>` +
+  // student_id is charset-restricted server-side, but escape anyway;
+  // answers and question text are free text and MUST be escaped.
+  el.innerHTML = `<h3 style="font-size:13px;color:#fff;margin:0 0 8px;">${esc(result.student_id)}'s answers</h3>` +
     result.answers.map(a => {
       let mark;
       if (a.qtype === 'short_text') {
         mark = a.is_correct === null
-          // ungraded short text: grading buttons
-          ? `<button class="btn ghost" style="padding:3px 10px;font-size:11px;" onclick="gradeAnswer('${result.student_id}',${a.question_id},true)">✓</button>` +
-            `<button class="btn ghost" style="padding:3px 10px;font-size:11px;" onclick="gradeAnswer('${result.student_id}',${a.question_id},false)">✗</button>`
+          // ungraded short text: grading buttons (JSON-encode the id inside the handler)
+          ? `<button class="btn ghost" style="padding:3px 10px;font-size:11px;" onclick='gradeAnswer(${JSON.stringify(result.student_id)},${Number(a.question_id)},true)'>✓</button>` +
+            `<button class="btn ghost" style="padding:3px 10px;font-size:11px;" onclick='gradeAnswer(${JSON.stringify(result.student_id)},${Number(a.question_id)},false)'>✗</button>`
           : a.is_correct ? '<span class="pill ok">correct</span>' : '<span class="pill bad">wrong</span>';
       } else {
         mark = a.is_correct ? '<span class="pill ok">correct</span>' : '<span class="pill bad">wrong</span>';
       }
-      return `<div class="row"><span class="lbl">${a.text}</span>` +
-             `<span class="val">${a.answer ?? '—'} ${mark}</span></div>`;
+      return `<div class="row"><span class="lbl">${esc(a.text)}</span>` +
+             `<span class="val">${esc(a.answer ?? '—')} ${mark}</span></div>`;
     }).join('');
 }
 

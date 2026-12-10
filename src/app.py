@@ -49,6 +49,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("exam-monitor")
 
 app = Flask(__name__)
+# Cap request bodies (webcam JPEG frames are well under this) to prevent
+# memory-exhaustion via oversized uploads.
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024  # 8 MB
 store.init_db()
 
 WEBUI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webui")
@@ -108,6 +111,10 @@ def health():
 
 _PHONE_RE = re.compile(r"^\+?\d{7,15}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# user_id/department/section/roll_no are rendered in dashboards, reports,
+# CSV exports and logs -- restrict to a safe charset (no HTML metacharacters,
+# no leading formula triggers) as first-line XSS/CSV-injection defense.
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
 
 
 def _normalize_phone(raw: str) -> str:
@@ -133,10 +140,22 @@ def register_user():
     roll_no = (body.get("roll_no") or "").strip() or None
     if not user_id or not password:
         return jsonify(error="user_id and password required"), 400
+    if not _SAFE_ID_RE.match(user_id):
+        return jsonify(error="user_id must be 1-64 chars: letters, digits, _ . - (must start alphanumeric)"), 400
+    for label, val in (("department", department), ("section", section), ("roll_no", roll_no)):
+        if val and not _SAFE_ID_RE.match(val):
+            return jsonify(error=f"{label} must be 1-64 chars: letters, digits, _ . - (must start alphanumeric)"), 400
     if len(password) < 8:
         return jsonify(error="password must be at least 8 characters"), 400
     if role not in ROLES:
         return jsonify(error=f"role must be one of {list(ROLES)}"), 400
+    # Privileged-role gate: when STAFF_SIGNUP_CODE is set, creating a
+    # teacher/proctor account requires presenting it. Without the env var
+    # (local dev/demo) registration stays open, as documented in README.
+    staff_code = os.environ.get("STAFF_SIGNUP_CODE")
+    if role in ("teacher", "proctor") and staff_code:
+        if body.get("signup_code") != staff_code:
+            return jsonify(error="teacher/proctor registration requires a valid signup_code"), 403
     if phone and not _PHONE_RE.match(phone):
         return jsonify(error="phone must be 7-15 digits (optional leading +)"), 400
     if email and not _EMAIL_RE.match(email):
@@ -264,20 +283,36 @@ def report_event(session_id):
     return jsonify(status="recorded")
 
 
+# Short-lived, single-use tickets for the SSE stream. EventSource cannot
+# set an Authorization header; putting the long-lived JWT in the URL would
+# leak it into access logs and browser history, so the dashboard first
+# exchanges its JWT for a 30-second ticket via an authenticated POST.
+_STREAM_TICKETS: dict = {}
+STREAM_TICKET_TTL = 30
+
+
+@app.post("/events/ticket")
+@require_roles("teacher", "proctor")
+def events_ticket():
+    import secrets as _secrets
+    ticket = _secrets.token_urlsafe(32)
+    _STREAM_TICKETS[ticket] = time.time() + STREAM_TICKET_TTL
+    # opportunistic cleanup of expired tickets
+    now = time.time()
+    for t in [t for t, exp in _STREAM_TICKETS.items() if exp < now]:
+        _STREAM_TICKETS.pop(t, None)
+    return jsonify(ticket=ticket, expires_in=STREAM_TICKET_TTL)
+
+
 @app.get("/events")
 def events_feed():
     """Server-Sent Events stream of confirmed anomalies for the live
-    proctor/teacher feed. EventSource cannot set headers, so the JWT is
-    passed as a query parameter and verified manually."""
-    import jwt as pyjwt
-    from auth import SECRET_KEY
-    token = request.args.get("token", "")
-    try:
-        payload = pyjwt.decode(token, SECRET_KEY, algorithms=["HS256"])
-    except pyjwt.InvalidTokenError:
-        return jsonify(error="invalid token"), 401
-    if payload.get("role") not in ("teacher", "proctor"):
-        return jsonify(error="requires role: teacher or proctor"), 403
+    proctor/teacher feed. Authenticated by a short-lived single-use ticket
+    from POST /events/ticket (never the long-lived JWT in the URL)."""
+    ticket = request.args.get("ticket", "")
+    expiry = _STREAM_TICKETS.pop(ticket, None)  # single-use
+    if expiry is None or expiry < time.time():
+        return jsonify(error="invalid or expired stream ticket"), 401
 
     def stream():
         last_id = store.latest_anomaly_id()
@@ -513,13 +548,20 @@ def exam_results_csv(exam_id):
         return jsonify(error="only the exam creator may export results"), 403
     import csv
     import io as _io
+
+    def _csv_safe(v):
+        """Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)."""
+        s = str(v)
+        return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+
     results = store.exam_results(exam_id)
     buf = _io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["student_id", "department", "section", "score", "max_score",
                      "submitted_at", "frames_during_attempt", "confirmed_anomalies"])
     for r in results:
-        writer.writerow([r["student_id"], r["department"] or "", r["section"] or "",
+        writer.writerow([_csv_safe(r["student_id"]), _csv_safe(r["department"] or ""),
+                         _csv_safe(r["section"] or ""),
                          r["score"] if r["score"] is not None else "",
                          r["max_score"] if r["max_score"] is not None else "",
                          r["submitted_at"] or "", r["frames_during_attempt"] or 0,

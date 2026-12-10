@@ -137,6 +137,28 @@ def test_profile_includes_contact_fields(client):
     assert p["roll_no"] == "CSE21B045"
 
 
+def test_unsafe_user_id_rejected(client):
+    # XSS payloads and formula triggers must not be accepted as identifiers
+    for bad in ('<img src=x onerror=alert(1)>', '=HYPERLINK("x")', 'a b', '-dash-start', "x'y"):
+        r = client.post("/auth/register", json={"user_id": bad, "password": "secret-pass-123", "role": "teacher"})
+        assert r.status_code == 400, bad
+    r = client.post("/auth/register", json={"user_id": "alice.cse-21_B", "password": "secret-pass-123", "role": "teacher"})
+    assert r.status_code == 201
+
+
+def test_staff_signup_code_gate(client, monkeypatch):
+    monkeypatch.setenv("STAFF_SIGNUP_CODE", "sekrit")
+    # teacher without code -> 403; with wrong code -> 403; with code -> 201
+    base = {"user_id": "t1", "password": "secret-pass-123", "role": "teacher"}
+    assert client.post("/auth/register", json=base).status_code == 403
+    assert client.post("/auth/register", json={**base, "signup_code": "wrong"}).status_code == 403
+    assert client.post("/auth/register", json={**base, "signup_code": "sekrit"}).status_code == 201
+    # students unaffected by the gate
+    r = client.post("/auth/register", json={"user_id": "s1", "password": "secret-pass-123",
+                                            "department": "CSE", "section": "A"})
+    assert r.status_code == 201
+
+
 def test_register_student_requires_department_and_section(client):
     r = client.post("/auth/register", json={"user_id": "s1", "password": "secret-pass-123"})
     assert r.status_code == 400
@@ -232,16 +254,24 @@ def test_browser_event_endpoint(client):
     assert r.status_code == 403
 
 
-def test_sse_feed_auth(client):
+def test_sse_feed_ticket_auth(client):
+    # no/garbage ticket rejected
     assert client.get("/events").status_code == 401
-    assert client.get("/events?token=garbage").status_code == 401
+    assert client.get("/events?ticket=garbage").status_code == 401
+    # students cannot obtain a stream ticket
     stoken = _register_and_login(client, user_id="alice", role="student")
-    assert client.get(f"/events?token={stoken}").status_code == 403
+    assert client.post("/events/ticket", headers=_auth(stoken)).status_code == 403
+    # teachers can: ticket opens the stream exactly once
     ttoken = _register_and_login(client, user_id="t1", role="teacher")
-    r = client.get(f"/events?token={ttoken}")
+    tr = client.post("/events/ticket", headers=_auth(ttoken))
+    assert tr.status_code == 200
+    ticket = tr.get_json()["ticket"]
+    r = client.get(f"/events?ticket={ticket}")
     assert r.status_code == 200
     assert r.content_type.startswith("text/event-stream")
     r.close()  # don't consume the infinite stream
+    # single-use: the same ticket is rejected on reuse
+    assert client.get(f"/events?ticket={ticket}").status_code == 401
 
 
 def test_ui_pages_served(client):

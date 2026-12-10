@@ -240,6 +240,21 @@ def test_short_text_grading_updates_score(client):
     assert r.status_code == 404
 
 
+def test_csv_formula_injection_neutralized(client):
+    import store as store_module
+    teacher = _login(client, "t1", "teacher")
+    exam_id = _create_published_exam(client, teacher)
+    # user_id charset now blocks '=', so simulate a legacy/raw row directly
+    store_module.create_user("evil", "h", "student", department="=CMD()", section="A")
+    with store_module._conn() as conn:
+        conn.execute("INSERT INTO attempts (exam_id, student_id, submitted_at, score, max_score) "
+                     "VALUES (?, 'evil', strftime('%s','now'), 0, 0)", (exam_id,))
+    r = client.get(f"/exams/{exam_id}/results.csv", headers=teacher)
+    body = r.get_data(as_text=True)
+    assert "'=CMD()" in body          # formula neutralized with leading quote
+    assert ",=CMD()" not in body      # raw formula must not appear
+
+
 def test_csv_export(client):
     teacher = _login(client, "t1", "teacher")
     other = _login(client, "t2", "teacher")

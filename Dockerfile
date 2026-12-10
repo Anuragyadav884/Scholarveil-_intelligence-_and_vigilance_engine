@@ -12,7 +12,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY src/ ./src/
 WORKDIR /app/src
 
-ENV JWT_SECRET=change-me-in-production
+# JWT_SECRET intentionally NOT baked in -- the app refuses to start without
+# one. Pass it at runtime: docker run -e JWT_SECRET=<strong-secret> ...
 EXPOSE 5002
 
 CMD ["python", "app.py"]

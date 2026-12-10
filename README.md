@@ -157,7 +157,8 @@ Webcam frame ──▶ /sessions/{id}/analyze ──▶ vision.py         │
 | POST   | `/auth/login`                      | public             | Login by `identifier` (user_id or phone) + password, issue role JWT |
 | GET    | `/sessions`                        | teacher, proctor   | List all sessions with stats        |
 | POST   | `/sessions/<id>/event`             | student*, proctor  | Report browser integrity event (tab_switch/fullscreen_exit/copy_paste) |
-| GET    | `/events`                          | teacher, proctor   | SSE live stream of confirmed anomalies (token via query param) |
+| POST   | `/events/ticket`                   | teacher, proctor   | Get a 30s single-use ticket for the SSE stream |
+| GET    | `/events`                          | ticket             | SSE live stream of confirmed anomalies |
 | POST   | `/exams`                           | teacher            | Create a question paper (MCQ + short text) |
 | GET    | `/exams`                           | any authenticated  | List exams (students: published only, with attempt status) |
 | POST   | `/exams/<id>/publish`              | teacher (creator)  | Publish an exam                     |
@@ -181,8 +182,19 @@ Webcam frame ──▶ /sessions/{id}/analyze ──▶ vision.py         │
 ```bash
 pip install -r requirements.txt
 cd src
+# The app refuses to start without a JWT secret (no insecure fallback):
+export JWT_SECRET="$(python3 -c 'import secrets;print(secrets.token_hex(32))')"
+# (or: export SCHOLARVEIL_DEV=1 for a random per-process dev secret)
 python app.py        # serves on http://localhost:5002
 ```
+
+Optional hardening: set `STAFF_SIGNUP_CODE=<code>` to require that code when
+registering teacher/proctor accounts (otherwise registration is open,
+demo-scope). Identifiers (user_id, department, section, roll_no) are
+restricted to a safe charset; all dashboard rendering HTML-escapes
+user-controlled values; CSV exports neutralize spreadsheet formula
+injection; the SSE live feed authenticates with short-lived single-use
+tickets instead of putting the JWT in a URL.
 
 Or with Docker:
 ```bash
@@ -228,7 +240,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 ## Tests
 ```bash
 pip install -r requirements.txt
-pytest tests/ -v      # 80 passing, 4 skipped (need a local face photo -- see tests/fixtures/README.md)
+pytest tests/ -v      # 83 passing, 4 skipped (need a local face photo -- see tests/fixtures/README.md)
 ```
 
 ## Tech Stack

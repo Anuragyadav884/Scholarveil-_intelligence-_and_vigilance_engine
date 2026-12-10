@@ -125,6 +125,12 @@ let stream = null, monitoring = false, timer = null, frames = 0;
 
 function logout() { sessionStorage.clear(); localStorage.removeItem('token'); localStorage.removeItem('role'); localStorage.removeItem('userId'); location.href = '/'; }
 
+// Escape user-controlled values before innerHTML interpolation (XSS defense).
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 async function startCamera() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
@@ -190,7 +196,7 @@ async function loadExams() {
   const candidates = exams.filter(e => e.attempt_status !== 'submitted' && e.window_state !== 'closed');
   sel.innerHTML = candidates.length
     ? candidates.map(e => {
-        let label = `${e.title} (${e.duration_minutes} min)`;
+        let label = `${esc(e.title)} (${e.duration_minutes} min)`;
         if (e.attempt_status === 'in_progress') label += ' — resume';
         if (e.window_state === 'upcoming') {
           const opens = new Date(e.opens_at * 1000).toLocaleString();
@@ -272,12 +278,13 @@ async function startExam() {
 
 function renderPaper(questions) {
   document.getElementById('paper').innerHTML = questions.map((q, i) => {
+    const qid = Number(q.question_id);
     const body = q.qtype === 'mcq'
       ? q.choices.map((c, j) =>
-          `<label><input type="radio" name="q${q.question_id}" value="${j}"
-             onchange="saveAnswer(${q.question_id}, '${j}')"> ${c}</label>`).join('')
-      : `<textarea placeholder="Your answer…" onblur="saveAnswer(${q.question_id}, this.value)"></textarea>`;
-    return `<div class="qcard"><div class="qtext">Q${i + 1}. ${q.text}</div>${body}</div>`;
+          `<label><input type="radio" name="q${qid}" value="${j}"
+             onchange="saveAnswer(${qid}, '${j}')"> ${esc(c)}</label>`).join('')
+      : `<textarea placeholder="Your answer…" onblur="saveAnswer(${qid}, this.value)"></textarea>`;
+    return `<div class="qcard"><div class="qtext">Q${i + 1}. ${esc(q.text)}</div>${body}</div>`;
   }).join('');
 }
 

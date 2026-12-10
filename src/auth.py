@@ -18,7 +18,21 @@ import functools
 import jwt
 from flask import request, jsonify, g
 
-SECRET_KEY = os.environ.get("JWT_SECRET", "dev-secret-change-me-0123456789abcdef")
+_PLACEHOLDER_SECRETS = {"", "change-me-in-production", "dev-secret-change-me",
+                        "dev-secret-change-me-0123456789abcdef", "your-secret"}
+SECRET_KEY = os.environ.get("JWT_SECRET", "")
+if SECRET_KEY in _PLACEHOLDER_SECRETS:
+    if os.environ.get("SCHOLARVEIL_DEV") == "1":
+        # Explicit dev opt-in: random per-process secret (tokens die on restart,
+        # but nothing is forgeable from source code).
+        import secrets as _secrets
+        SECRET_KEY = _secrets.token_hex(32)
+    else:
+        raise RuntimeError(
+            "JWT_SECRET is unset or a known placeholder. Set a strong secret:\n"
+            '  export JWT_SECRET="$(python3 -c \'import secrets;print(secrets.token_hex(32))\')"\n'
+            "or set SCHOLARVEIL_DEV=1 for a random per-process dev secret."
+        )
 TOKEN_TTL_SECONDS = 3600
 
 ROLES = ("student", "teacher", "proctor")
